@@ -34,6 +34,44 @@ def test_init():
     assert os.path.exists(os.path.join(tmpdir, "config.json"))
 
 
+def test_save_interval_default(tmp_path):
+    """Default save_interval is 15 when not configured."""
+    config_dir = tmp_path / ".mempalace"
+    config_dir.mkdir()
+    (config_dir / "config.json").write_text("{}")
+    cfg = MempalaceConfig(config_dir=str(config_dir))
+    assert cfg.save_interval == 15
+
+
+def test_save_interval_from_config(tmp_path):
+    """save_interval is read from config.json."""
+    config_dir = tmp_path / ".mempalace"
+    config_dir.mkdir()
+    (config_dir / "config.json").write_text('{"save_interval": 10}')
+    cfg = MempalaceConfig(config_dir=str(config_dir))
+    assert cfg.save_interval == 10
+
+
+def test_save_interval_env_overrides_config(tmp_path, monkeypatch):
+    """Environment variable overrides config.json."""
+    config_dir = tmp_path / ".mempalace"
+    config_dir.mkdir()
+    (config_dir / "config.json").write_text('{"save_interval": 10}')
+    monkeypatch.setenv("MEMPAL_SAVE_INTERVAL", "5")
+    cfg = MempalaceConfig(config_dir=str(config_dir))
+    assert cfg.save_interval == 5
+
+
+def test_save_interval_env_invalid_falls_through(tmp_path, monkeypatch):
+    """Invalid env var falls through to config.json."""
+    config_dir = tmp_path / ".mempalace"
+    config_dir.mkdir()
+    (config_dir / "config.json").write_text('{"save_interval": 10}')
+    monkeypatch.setenv("MEMPAL_SAVE_INTERVAL", "notanumber")
+    cfg = MempalaceConfig(config_dir=str(config_dir))
+    assert cfg.save_interval == 10
+
+
 # --- sanitize_name ---
 
 

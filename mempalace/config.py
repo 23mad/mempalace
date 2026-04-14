@@ -60,6 +60,7 @@ def sanitize_content(value: str, max_length: int = 100_000) -> str:
 
 DEFAULT_PALACE_PATH = os.path.expanduser("~/.mempalace/palace")
 DEFAULT_COLLECTION_NAME = "mempalace_drawers"
+DEFAULT_SAVE_INTERVAL = 15
 
 DEFAULT_TOPIC_WINGS = [
     "emotions",
@@ -182,6 +183,17 @@ class MempalaceConfig:
     def hook_desktop_toast(self):
         """Whether the stop hook shows a desktop notification via notify-send."""
         return self._file_config.get("hooks", {}).get("desktop_toast", False)
+
+    @property
+    def save_interval(self):
+        """Number of human messages between auto-save checkpoints."""
+        env_val = os.environ.get("MEMPAL_SAVE_INTERVAL", "")
+        if env_val.isdigit() and int(env_val) > 0:
+            return int(env_val)
+        file_val = self._file_config.get("save_interval")
+        if isinstance(file_val, int) and file_val > 0:
+            return file_val
+        return DEFAULT_SAVE_INTERVAL
 
     def set_hook_setting(self, key: str, value: bool):
         """Update a hook setting and write config to disk."""
