@@ -539,3 +539,88 @@ def test_run_hook_invalid_json(tmp_path):
             with patch("mempalace.hooks_cli._output") as mock_output:
                 run_hook("session-start", "claude-code")
     mock_output.assert_called_once_with({})
+
+
+def test_cursor_full_cycle(tmp_path):
+    """Full cycle: session-start -> multiple stops -> precompact for cursor harness."""
+    transcript = tmp_path / "t.jsonl"
+
+    # Session start — returns additional_context
+    with patch("mempalace.hooks_cli.STATE_DIR", tmp_path):
+        with patch("mempalace.hooks_cli._build_wakeup_context", return_value="PROTO"):
+            start_result = _capture_hook_output(
+                hook_session_start,
+                {"conversation_id": "e2e", "loop_count": 0, "transcript_path": str(transcript)},
+                harness="cursor",
+                state_dir=tmp_path,
+            )
+    assert "additional_context" in start_result
+
+    # Stop below threshold — passthrough
+    _write_transcript(
+        transcript,
+        [{"message": {"role": "user", "content": f"msg {i}"}} for i in range(5)],
+    )
+    with patch("mempalace.hooks_cli.STATE_DIR", tmp_path):
+        stop1 = _capture_hook_output(
+            hook_stop,
+            {
+                "conversation_id": "e2e",
+                "loop_count": 0,
+                "transcript_path": str(transcript),
+                "status": "completed",
+            },
+            harness="cursor",
+            state_dir=tmp_path,
+        )
+    assert stop1 == {}
+
+    # Stop at threshold — triggers followup_message
+    _write_transcript(
+        transcript,
+        [{"message": {"role": "user", "content": f"msg {i}"}} for i in range(SAVE_INTERVAL)],
+    )
+    with patch("mempalace.hooks_cli.STATE_DIR", tmp_path):
+        stop2 = _capture_hook_output(
+            hook_stop,
+            {
+                "conversation_id": "e2e",
+                "loop_count": 0,
+                "transcript_path": str(transcript),
+                "status": "completed",
+            },
+            harness="cursor",
+            state_dir=tmp_path,
+        )
+    assert "followup_message" in stop2
+
+    # Re-entry (loop_count=1) — passthrough
+    with patch("mempalace.hooks_cli.STATE_DIR", tmp_path):
+        reentry = _capture_hook_output(
+            hook_stop,
+            {
+                "conversation_id": "e2e",
+                "loop_count": 1,
+                "transcript_path": str(transcript),
+                "status": "completed",
+            },
+            harness="cursor",
+            state_dir=tmp_path,
+        )
+    assert reentry == {}
+
+    # Precompact — returns user_message
+    with patch("mempalace.hooks_cli.STATE_DIR", tmp_path):
+        compact = _capture_hook_output(
+            hook_precompact,
+            {
+                "conversation_id": "e2e",
+                "loop_count": 0,
+                "transcript_path": str(transcript),
+                "context_usage_percent": 85,
+                "message_count": 45,
+            },
+            harness="cursor",
+            state_dir=tmp_path,
+        )
+    assert "user_message" in compact
