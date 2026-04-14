@@ -10,6 +10,8 @@ from mempalace.hooks_cli import (
     SAVE_INTERVAL,
     STOP_BLOCK_REASON,
     PRECOMPACT_BLOCK_REASON,
+    PRECOMPACT_USER_MESSAGE,
+    STOP_FOLLOWUP_MESSAGE,
     _count_human_messages,
     _log,
     _maybe_auto_ingest,
@@ -189,6 +191,62 @@ def test_stop_hook_tracks_save_point(tmp_path):
     assert result == {}
 
 
+def test_stop_cursor_followup_at_interval(tmp_path):
+    transcript = tmp_path / "t.jsonl"
+    _write_transcript(
+        transcript,
+        [{"message": {"role": "user", "content": f"msg {i}"}} for i in range(SAVE_INTERVAL)],
+    )
+    result = _capture_hook_output(
+        hook_stop,
+        {
+            "conversation_id": "test",
+            "loop_count": 0,
+            "transcript_path": str(transcript),
+            "status": "completed",
+        },
+        harness="cursor",
+        state_dir=tmp_path,
+    )
+    assert result.get("followup_message") == STOP_FOLLOWUP_MESSAGE
+    assert "decision" not in result
+
+
+def test_stop_cursor_passthrough_on_reentry(tmp_path):
+    result = _capture_hook_output(
+        hook_stop,
+        {
+            "conversation_id": "test",
+            "loop_count": 1,
+            "transcript_path": "",
+            "status": "completed",
+        },
+        harness="cursor",
+        state_dir=tmp_path,
+    )
+    assert result == {}
+
+
+def test_stop_cursor_passthrough_below_interval(tmp_path):
+    transcript = tmp_path / "t.jsonl"
+    _write_transcript(
+        transcript,
+        [{"message": {"role": "user", "content": f"msg {i}"}} for i in range(3)],
+    )
+    result = _capture_hook_output(
+        hook_stop,
+        {
+            "conversation_id": "test",
+            "loop_count": 0,
+            "transcript_path": str(transcript),
+            "status": "completed",
+        },
+        harness="cursor",
+        state_dir=tmp_path,
+    )
+    assert result == {}
+
+
 # --- hook_session_start ---
 
 
@@ -199,6 +257,18 @@ def test_session_start_passes_through(tmp_path):
         state_dir=tmp_path,
     )
     assert result == {}
+
+
+def test_session_start_cursor_returns_additional_context(tmp_path):
+    with patch("mempalace.hooks_cli.STATE_DIR", tmp_path):
+        with patch("mempalace.hooks_cli._build_wakeup_context", return_value="PROTO"):
+            result = _capture_hook_output(
+                hook_session_start,
+                {"conversation_id": "test", "loop_count": 0, "transcript_path": ""},
+                harness="cursor",
+                state_dir=tmp_path,
+            )
+    assert result["additional_context"] == "PROTO"
 
 
 # --- hook_precompact ---
@@ -212,6 +282,23 @@ def test_precompact_always_blocks(tmp_path):
     )
     assert result["decision"] == "block"
     assert result["reason"] == PRECOMPACT_BLOCK_REASON
+
+
+def test_precompact_cursor_returns_user_message(tmp_path):
+    result = _capture_hook_output(
+        hook_precompact,
+        {
+            "conversation_id": "test",
+            "loop_count": 0,
+            "transcript_path": "",
+            "context_usage_percent": 85,
+            "message_count": 45,
+        },
+        harness="cursor",
+        state_dir=tmp_path,
+    )
+    assert result.get("user_message") == PRECOMPACT_USER_MESSAGE
+    assert "decision" not in result
 
 
 # --- _log ---

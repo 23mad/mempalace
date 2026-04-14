@@ -138,6 +138,22 @@ def _maybe_auto_ingest():
             pass
 
 
+def _build_wakeup_context() -> str:
+    """Call mempalace wake-up to get L0+L1 context. Falls back to static protocol."""
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "mempalace", "wake-up"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired, subprocess.SubprocessError):
+        pass
+    return FALLBACK_PROTOCOL_TEXT
+
+
 SUPPORTED_HARNESSES = {"claude-code", "codex", "cursor"}
 
 
@@ -174,12 +190,16 @@ def hook_stop(data: dict, harness: str):
     transcript_path = parsed["transcript_path"]
 
     # If already in a save cycle, let through (infinite-loop prevention)
-    if str(stop_hook_active).lower() in ("true", "1", "yes"):
+    if str(stop_hook_active).lower() in ("true", "1", "yes") or stop_hook_active is True:
         _output({})
         return
 
     # Count human messages
     exchange_count = _count_human_messages(transcript_path)
+
+    from .config import MempalaceConfig
+
+    save_interval = MempalaceConfig().save_interval
 
     # Track last save point
     STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -195,7 +215,7 @@ def hook_stop(data: dict, harness: str):
 
     _log(f"Session {session_id}: {exchange_count} exchanges, {since_last} since last save")
 
-    if since_last >= SAVE_INTERVAL and exchange_count > 0:
+    if since_last >= save_interval and exchange_count > 0:
         # Update last save point
         try:
             last_save_file.write_text(str(exchange_count), encoding="utf-8")
@@ -207,7 +227,10 @@ def hook_stop(data: dict, harness: str):
         # Optional: auto-ingest if MEMPAL_DIR is set
         _maybe_auto_ingest()
 
-        _output({"decision": "block", "reason": STOP_BLOCK_REASON})
+        if harness == "cursor":
+            _output({"followup_message": STOP_FOLLOWUP_MESSAGE})
+        else:
+            _output({"decision": "block", "reason": STOP_BLOCK_REASON})
     else:
         _output({})
 
@@ -222,8 +245,12 @@ def hook_session_start(data: dict, harness: str):
     # Initialize session state directory
     STATE_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Pass through — no blocking on session start
-    _output({})
+    if harness == "cursor":
+        context = _build_wakeup_context()
+        _output({"additional_context": context})
+    else:
+        # Pass through — no blocking on session start
+        _output({})
 
 
 def hook_precompact(data: dict, harness: str):
@@ -248,8 +275,11 @@ def hook_precompact(data: dict, harness: str):
         except OSError:
             pass
 
-    # Always block -- compaction = save everything
-    _output({"decision": "block", "reason": PRECOMPACT_BLOCK_REASON})
+    if harness == "cursor":
+        _output({"user_message": PRECOMPACT_USER_MESSAGE})
+    else:
+        # Always block -- compaction = save everything
+        _output({"decision": "block", "reason": PRECOMPACT_BLOCK_REASON})
 
 
 def run_hook(hook_name: str, harness: str):
