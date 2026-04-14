@@ -268,6 +268,20 @@ def cmd_hook(args):
     run_hook(hook_name=args.hook, harness=args.harness)
 
 
+def cmd_hook_install(args):
+    """Install mempalace hooks into the target harness."""
+    from .hook_install import install_hooks
+
+    install_hooks(harness=args.harness, force=args.force)
+
+
+def cmd_hook_uninstall(args):
+    """Remove mempalace hooks from the target harness."""
+    from .hook_install import uninstall_hooks
+
+    uninstall_hooks(harness=args.harness)
+
+
 def cmd_instructions(args):
     """Output skill instructions to stdout."""
     from .instructions_cli import run_instructions
@@ -544,8 +558,29 @@ def main():
     p_hook_run.add_argument(
         "--harness",
         required=True,
-        choices=["claude-code", "codex"],
+        choices=["claude-code", "codex", "cursor"],
         help="Harness type (determines stdin JSON format)",
+    )
+
+    p_hook_install = hook_sub.add_parser("install", help="Install mempalace hooks into a harness")
+    p_hook_install.add_argument(
+        "--harness",
+        required=True,
+        choices=["cursor", "claude-code"],
+        help="Target harness to install hooks for",
+    )
+    p_hook_install.add_argument(
+        "--force",
+        action="store_true",
+        help="Overwrite existing mempalace hooks",
+    )
+
+    p_hook_uninstall = hook_sub.add_parser("uninstall", help="Remove mempalace hooks from a harness")
+    p_hook_uninstall.add_argument(
+        "--harness",
+        required=True,
+        choices=["cursor", "claude-code"],
+        help="Target harness to uninstall hooks from",
     )
 
     # instructions
@@ -596,6 +631,12 @@ def main():
     if args.command == "hook":
         if not getattr(args, "hook_action", None):
             p_hook.print_help()
+            return
+        if args.hook_action == "install":
+            cmd_hook_install(args)
+            return
+        if args.hook_action == "uninstall":
+            cmd_hook_uninstall(args)
             return
         cmd_hook(args)
         return
