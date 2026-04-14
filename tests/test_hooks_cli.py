@@ -283,6 +283,40 @@ def test_parse_harness_input_valid():
     assert result["stop_hook_active"] is True
 
 
+def test_parse_harness_input_cursor():
+    result = _parse_harness_input(
+        {
+            "conversation_id": "conv-abc-123",
+            "loop_count": 0,
+            "transcript_path": "/tmp/t.jsonl",
+            "status": "completed",
+            "context_usage_percent": 85,
+            "message_count": 45,
+        },
+        "cursor",
+    )
+    assert result["session_id"] == "conv-abc-123"
+    assert result["stop_hook_active"] is False
+    assert result["transcript_path"] == "/tmp/t.jsonl"
+    assert result["status"] == "completed"
+
+
+def test_parse_harness_input_cursor_loop_reentry():
+    result = _parse_harness_input(
+        {"conversation_id": "test", "loop_count": 1, "transcript_path": ""},
+        "cursor",
+    )
+    assert result["stop_hook_active"] is True
+
+
+def test_parse_harness_input_cursor_fallback_session_id():
+    result = _parse_harness_input(
+        {"session_id": "sess-xyz", "loop_count": 0, "transcript_path": ""},
+        "cursor",
+    )
+    assert result["session_id"] == "sess-xyz"
+
+
 # --- hook_stop with OSError on write ---
 
 

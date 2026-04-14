@@ -3,7 +3,7 @@ Hook logic for MemPalace — Python implementation of session-start, stop, and p
 
 Reads JSON from stdin, outputs JSON to stdout.
 Supported hooks: session-start, stop, precompact
-Supported harnesses: claude-code, codex (extensible to cursor, gemini, etc.)
+Supported harnesses: claude-code, codex, cursor (extensible to gemini, etc.)
 """
 
 import json
@@ -34,6 +34,29 @@ PRECOMPACT_BLOCK_REASON = (
     "Be thorough \u2014 after compaction, detailed context will be lost. "
     "Do NOT write to Claude Code's native auto-memory (.md files). "
     "Save everything to MemPalace, then allow compaction to proceed."
+)
+
+STOP_FOLLOWUP_MESSAGE = (
+    "AUTO-SAVE checkpoint (MemPalace). Save this session's key content:\n"
+    "1. mempalace_diary_write — AAAK-compressed session summary\n"
+    "2. mempalace_add_drawer — verbatim quotes, decisions, code snippets\n"
+    "3. mempalace_kg_add — entity relationships (optional)\n"
+    "Continue conversation after saving."
+)
+
+PRECOMPACT_USER_MESSAGE = (
+    "\u26a0 Context compaction imminent \u2014 MemPalace is saving session content "
+    "before context is lost."
+)
+
+FALLBACK_PROTOCOL_TEXT = (
+    "MemPalace Memory Protocol:\n"
+    "1. BEFORE RESPONDING about any person, project, or past event: "
+    "call mempalace_kg_query or mempalace_search FIRST.\n"
+    "2. IF UNSURE about a fact: say 'let me check' and query the palace.\n"
+    "3. WHEN SESSION ENDS: call mempalace_diary_write to record what happened.\n"
+    "4. WHEN FACTS CHANGE: call mempalace_kg_invalidate on the old fact, "
+    "mempalace_kg_add for the new one."
 )
 
 
@@ -115,7 +138,7 @@ def _maybe_auto_ingest():
             pass
 
 
-SUPPORTED_HARNESSES = {"claude-code", "codex"}
+SUPPORTED_HARNESSES = {"claude-code", "codex", "cursor"}
 
 
 def _parse_harness_input(data: dict, harness: str) -> dict:
@@ -123,6 +146,19 @@ def _parse_harness_input(data: dict, harness: str) -> dict:
     if harness not in SUPPORTED_HARNESSES:
         print(f"Unknown harness: {harness}", file=sys.stderr)
         sys.exit(1)
+
+    if harness == "cursor":
+        return {
+            "session_id": _sanitize_session_id(
+                str(data.get("conversation_id") or data.get("session_id", "unknown"))
+            ),
+            "stop_hook_active": data.get("loop_count", 0) > 0,
+            "transcript_path": str(data.get("transcript_path", "")),
+            "status": data.get("status", ""),
+            "context_usage_percent": data.get("context_usage_percent", 0),
+            "message_count": data.get("message_count", 0),
+        }
+
     return {
         "session_id": _sanitize_session_id(str(data.get("session_id", "unknown"))),
         "stop_hook_active": data.get("stop_hook_active", False),
