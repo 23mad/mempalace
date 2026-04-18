@@ -258,6 +258,31 @@ def _warn_ambiguous(people: list) -> list:
     return ambiguous
 
 
+_WINDOWS_SAFE_REPLACEMENTS = str.maketrans(
+    {
+        "❤": "LOVE",
+        "★": "STAR",
+        "⚠": "WARN",
+        "→": "->",
+        "—": "-",
+        "–": "-",
+        "…": "...",
+        "’": "'",
+        "“": '"',
+        "”": '"',
+        "─": "-",
+    }
+)
+
+
+def _windows_safe_text(text: str) -> str:
+    """Write bootstrap markdown as ASCII so locale-default reads stay safe on Windows."""
+    return text.translate(_WINDOWS_SAFE_REPLACEMENTS).encode(
+        "ascii",
+        errors="backslashreplace",
+    ).decode("ascii")
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Main onboarding flow
 # ─────────────────────────────────────────────────────────────────────────────
@@ -312,7 +337,10 @@ def _generate_aaak_bootstrap(
         ]
     )
 
-    (mempalace_dir / "aaak_entities.md").write_text("\n".join(registry_lines), encoding="utf-8")
+    (mempalace_dir / "aaak_entities.md").write_text(
+        "\n".join(_windows_safe_text(line) for line in registry_lines),
+        encoding="utf-8",
+    )
 
     # Critical facts bootstrap (pre-palace — before any mining)
     facts_lines = [
@@ -359,7 +387,10 @@ def _generate_aaak_bootstrap(
         ]
     )
 
-    (mempalace_dir / "critical_facts.md").write_text("\n".join(facts_lines), encoding="utf-8")
+    (mempalace_dir / "critical_facts.md").write_text(
+        "\n".join(_windows_safe_text(line) for line in facts_lines),
+        encoding="utf-8",
+    )
 
 
 def run_onboarding(

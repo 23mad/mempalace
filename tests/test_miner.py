@@ -1,11 +1,14 @@
 import os
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
 import chromadb
+import pytest
 import yaml
 
+import mempalace.miner as miner_module
 from mempalace.miner import mine, scan_project, status
 from mempalace.palace import NORMALIZE_VERSION, file_already_mined
 
@@ -310,6 +313,59 @@ def test_status_missing_palace_does_not_create_empty_collection(tmp_path, capsys
     out = capsys.readouterr().out
     assert "No palace found" in out
     assert not palace_path.exists()
+
+
+def test_status_open_failure_reports_real_error(monkeypatch, tmp_path, capsys):
+    palace_path = tmp_path / "readonly-palace"
+    palace_path.mkdir()
+    (palace_path / "chroma.sqlite3").write_text("", encoding="ascii")
+
+    def raise_readonly(_palace_path, create=False):
+        raise RuntimeError("attempt to write a readonly database")
+
+    monkeypatch.setattr(miner_module, "get_collection", raise_readonly)
+
+    status(str(palace_path))
+
+    out = capsys.readouterr().out
+    assert "Palace open failed" in out
+    assert "readonly database" in out
+    assert "No palace found" not in out
+
+
+class _GbkStdout:
+    encoding = "gbk"
+
+    def __init__(self):
+        self.parts = []
+
+    def write(self, text):
+        text.encode(self.encoding)
+        self.parts.append(text)
+        return len(text)
+
+    def flush(self):
+        return None
+
+
+def test_mine_convos_progress_output_is_gbk_safe(monkeypatch, tmp_path):
+    convo_path = tmp_path / "chat.txt"
+    convo_path.write_text(
+        "> What is memory?\nMemory is persistence.\n\n"
+        "> Why does it matter?\nIt enables continuity.\n\n"
+        "> How do we build it?\nWith structured storage.\n",
+        encoding="utf-8",
+    )
+    palace_path = tmp_path / "palace"
+    fake_stdout = _GbkStdout()
+    monkeypatch.setattr(sys, "stdout", fake_stdout)
+
+    from mempalace.convo_miner import mine_convos
+
+    try:
+        mine_convos(str(tmp_path), str(palace_path), wing="test_convos")
+    except UnicodeEncodeError as exc:  # pragma: no cover - this is the regression
+        pytest.fail(f"progress output must be safe for gbk consoles: {exc}")
 
 
 # ── normalize_version schema gate ───────────────────────────────────────

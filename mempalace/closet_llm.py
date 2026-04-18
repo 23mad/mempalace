@@ -45,6 +45,7 @@ import urllib.error
 from datetime import datetime
 from typing import Optional
 
+from .compat import console_symbol, safe_console_print
 from .palace import (
     NORMALIZE_VERSION,
     get_closets_collection,
@@ -300,7 +301,10 @@ def regenerate_closets(
 
         processed += 1
         n_topics = len(parsed.get("topics", []))
-        print(f"  [{i}/{len(sources)}] ✓ {os.path.basename(source)} — {n_topics} topics")
+        safe_console_print(
+            f"  [{i}/{len(sources)}] {console_symbol('✓', '+')} "
+            f"{os.path.basename(source)} - {n_topics} topics"
+        )
 
     print(f"\nDone. {processed} regenerated, {failed} failed.")
     if total_input or total_output:

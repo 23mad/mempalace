@@ -1,5 +1,5 @@
 """
-test_mcp_server.py — Tests for the MCP server tool handlers and dispatch.
+test_mcp_server.py - Tests for the MCP server tool handlers and dispatch.
 
 Tests each tool handler directly (unit-level) and the handle_request
 dispatch layer (integration-level). Uses isolated palace + KG fixtures
@@ -8,6 +8,7 @@ via monkeypatch to avoid touching real data.
 
 from datetime import datetime
 import json
+import os
 import sys
 
 import pytest
@@ -271,6 +272,23 @@ class TestReadTools:
 
         result = tool_status()
         assert "error" in result
+
+    def test_status_open_failure_reports_detail(self, monkeypatch, config, kg):
+        _patch_mcp_server(monkeypatch, config, kg)
+        from mempalace import mcp_server
+
+        os.makedirs(config.palace_path, exist_ok=True)
+        with open(os.path.join(config.palace_path, "chroma.sqlite3"), "w", encoding="ascii"):
+            pass
+
+        def raise_readonly(create=False):
+            raise RuntimeError("attempt to write a readonly database")
+
+        monkeypatch.setattr(mcp_server, "_get_collection", raise_readonly)
+
+        result = mcp_server.tool_status()
+        assert result["error"] == "Palace open failed"
+        assert "readonly database" in result["detail"]
 
 
 # ── Search Tool ─────────────────────────────────────────────────────────

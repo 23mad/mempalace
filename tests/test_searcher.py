@@ -42,6 +42,20 @@ class TestSearchMemories:
         result = search_memories("anything", str(tmp_path / "missing"))
         assert "error" in result
 
+    def test_open_failure_returns_specific_error(self, tmp_path):
+        palace_path = tmp_path / "readonly-palace"
+        palace_path.mkdir()
+        (palace_path / "chroma.sqlite3").write_text("", encoding="ascii")
+
+        with patch(
+            "mempalace.searcher.get_collection",
+            side_effect=RuntimeError("attempt to write a readonly database"),
+        ):
+            result = search_memories("anything", str(palace_path))
+
+        assert result["error"] == "Palace open failed"
+        assert "readonly database" in result["detail"]
+
     def test_result_fields(self, palace_path, seeded_collection):
         result = search_memories("authentication", palace_path)
         hit = result["results"][0]
@@ -96,6 +110,22 @@ class TestSearchCLI:
     def test_search_no_palace_raises(self, tmp_path):
         with pytest.raises(SearchError, match="No palace found"):
             search("anything", str(tmp_path / "missing"))
+
+    def test_search_open_failure_raises_specific_error(self, capsys, tmp_path):
+        palace_path = tmp_path / "readonly-palace"
+        palace_path.mkdir()
+        (palace_path / "chroma.sqlite3").write_text("", encoding="ascii")
+
+        with patch(
+            "mempalace.searcher.get_collection",
+            side_effect=RuntimeError("attempt to write a readonly database"),
+        ):
+            with pytest.raises(SearchError, match="Palace open failed"):
+                search("anything", str(palace_path))
+
+        out = capsys.readouterr().out
+        assert "Palace open failed" in out
+        assert "readonly database" in out
 
     def test_search_no_results(self, palace_path, collection, capsys):
         """Empty collection returns no results message."""

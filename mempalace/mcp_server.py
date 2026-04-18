@@ -30,6 +30,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from .compat import describe_palace_open_issue
 from .config import MempalaceConfig, sanitize_name, sanitize_content
 from .version import __version__
 from .backends.chroma import ChromaBackend, ChromaCollection
@@ -82,6 +83,7 @@ _client_cache = None
 _collection_cache = None
 _palace_db_inode = 0  # inode of chroma.sqlite3 at cache time
 _palace_db_mtime = 0.0  # mtime of chroma.sqlite3 at cache time
+_last_collection_error = None
 
 
 # ==================== WRITE-AHEAD LOG ====================
@@ -188,7 +190,7 @@ def _get_client():
 
 def _get_collection(create=False):
     """Return the ChromaDB collection, caching the client between calls."""
-    global _collection_cache, _metadata_cache, _metadata_cache_time
+    global _collection_cache, _metadata_cache, _metadata_cache_time, _last_collection_error
     try:
         client = _get_client()
         if create:
@@ -203,15 +205,25 @@ def _get_collection(create=False):
             _collection_cache = ChromaCollection(client.get_collection(_config.collection_name))
             _metadata_cache = None
             _metadata_cache_time = 0
+        _last_collection_error = None
         return _collection_cache
-    except Exception:
+    except Exception as exc:
+        _last_collection_error = exc
         return None
 
 
-def _no_palace():
+def _no_palace(exc=None):
+    issue = describe_palace_open_issue(_config.palace_path, exc or _last_collection_error)
+    if issue["kind"] == "missing":
+        return {
+            "error": "No palace found",
+            "hint": "Run: mempalace init <dir> && mempalace mine <dir>",
+        }
     return {
-        "error": "No palace found",
-        "hint": "Run: mempalace init <dir> && mempalace mine <dir>",
+        "error": "Palace open failed",
+        "message": issue["message"],
+        "detail": issue["detail"],
+        "hint": issue["hint"],
     }
 
 
@@ -269,7 +281,10 @@ def _sanitize_optional_name(value: str = None, field_name: str = "name") -> str:
 
 
 def tool_status():
-    col = _get_collection()
+    try:
+        col = _get_collection()
+    except Exception as exc:
+        return _no_palace(exc)
     if not col:
         return _no_palace()
     count = col.count()

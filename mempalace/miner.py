@@ -15,6 +15,7 @@ from pathlib import Path
 from datetime import datetime
 from collections import defaultdict
 
+from .compat import console_symbol, describe_palace_open_issue, safe_console_print
 from .palace import (
     NORMALIZE_VERSION,
     SKIP_DIRS,
@@ -793,7 +794,10 @@ def mine(
             total_drawers += drawers
             room_counts[room] += 1
             if not dry_run:
-                print(f"  ✓ [{i:4}/{len(files)}] {filepath.name[:50]:50} +{drawers}")
+                safe_console_print(
+                    f"  {console_symbol('✓', '+')} [{i:4}/{len(files)}] "
+                    f"{filepath.name[:50]:50} +{drawers}"
+                )
 
     print(f"\n{'=' * 55}")
     print("  Done.")
@@ -816,9 +820,14 @@ def status(palace_path: str):
     """Show what's been filed in the palace."""
     try:
         col = get_collection(palace_path, create=False)
-    except Exception:
-        print(f"\n  No palace found at {palace_path}")
-        print("  Run: mempalace init <dir> then mempalace mine <dir>")
+    except Exception as exc:
+        issue = describe_palace_open_issue(palace_path, exc)
+        safe_console_print(f"\n  {issue['message']}")
+        if issue["kind"] == "missing":
+            safe_console_print(f"  {issue['hint']}")
+        else:
+            safe_console_print(f"  Detail: {issue['detail']}")
+            safe_console_print(f"  Hint: {issue['hint']}")
         return
 
     # Count by wing and room
@@ -830,12 +839,12 @@ def status(palace_path: str):
     for m in metas:
         wing_rooms[m.get("wing", "?")][m.get("room", "?")] += 1
 
-    print(f"\n{'=' * 55}")
-    print(f"  MemPalace Status — {len(metas)} drawers")
-    print(f"{'=' * 55}\n")
+    safe_console_print(f"\n{'=' * 55}")
+    safe_console_print(f"  MemPalace Status - {len(metas)} drawers")
+    safe_console_print(f"{'=' * 55}\n")
     for wing, rooms in sorted(wing_rooms.items()):
-        print(f"  WING: {wing}")
+        safe_console_print(f"  WING: {wing}")
         for room, count in sorted(rooms.items(), key=lambda x: x[1], reverse=True):
-            print(f"    ROOM: {room:20} {count:5} drawers")
-        print()
+            safe_console_print(f"    ROOM: {room:20} {count:5} drawers")
+        safe_console_print()
     print(f"{'=' * 55}\n")

@@ -14,6 +14,7 @@ import math
 import re
 from pathlib import Path
 
+from .compat import describe_palace_open_issue, safe_console_print
 from .palace import get_closets_collection, get_collection
 
 # Closet pointer line format: "topic|entities|→drawer_id_a,drawer_id_b"
@@ -229,10 +230,15 @@ def search(query: str, palace_path: str, wing: str = None, room: str = None, n_r
     """
     try:
         col = get_collection(palace_path, create=False)
-    except Exception:
-        print(f"\n  No palace found at {palace_path}")
-        print("  Run: mempalace init <dir> then mempalace mine <dir>")
-        raise SearchError(f"No palace found at {palace_path}")
+    except Exception as exc:
+        issue = describe_palace_open_issue(palace_path, exc)
+        safe_console_print(f"\n  {issue['message']}")
+        if issue["kind"] == "missing":
+            safe_console_print(f"  {issue['hint']}")
+            raise SearchError(f"No palace found at {palace_path}")
+        safe_console_print(f"  Detail: {issue['detail']}")
+        safe_console_print(f"  Hint: {issue['hint']}")
+        raise SearchError(f"Palace open failed at {palace_path}: {issue['detail']}") from exc
 
     where = build_where_filter(wing, room)
 
@@ -281,7 +287,7 @@ def search(query: str, palace_path: str, wing: str = None, room: str = None, n_r
         for line in doc.strip().split("\n"):
             print(f"      {line}")
         print()
-        print(f"  {'─' * 56}")
+        safe_console_print(f"  {'-' * 56}")
 
     print()
 
@@ -312,10 +318,17 @@ def search_memories(
     try:
         drawers_col = get_collection(palace_path, create=False)
     except Exception as e:
-        logger.error("No palace found at %s: %s", palace_path, e)
+        issue = describe_palace_open_issue(palace_path, e)
+        logger.error("%s at %s: %s", issue["summary"], palace_path, e)
+        if issue["kind"] == "missing":
+            return {
+                "error": "No palace found",
+                "hint": "Run: mempalace init <dir> && mempalace mine <dir>",
+            }
         return {
-            "error": "No palace found",
-            "hint": "Run: mempalace init <dir> && mempalace mine <dir>",
+            "error": "Palace open failed",
+            "detail": issue["detail"],
+            "hint": issue["hint"],
         }
 
     where = build_where_filter(wing, room)

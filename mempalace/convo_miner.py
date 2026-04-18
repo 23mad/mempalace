@@ -15,6 +15,7 @@ from pathlib import Path
 from datetime import datetime
 from collections import defaultdict
 
+from .compat import console_symbol, safe_console_print
 from .normalize import normalize
 from .palace import (
     NORMALIZE_VERSION,
@@ -471,7 +472,10 @@ def mine_convos(
             room_counts[r] += n
 
         total_drawers += drawers_added
-        print(f"  ✓ [{i:4}/{len(files)}] {filepath.name[:50]:50} +{drawers_added}")
+        safe_console_print(
+            f"  {console_symbol('✓', '+')} [{i:4}/{len(files)}] "
+            f"{filepath.name[:50]:50} +{drawers_added}"
+        )
 
     print(f"\n{'=' * 55}")
     print("  Done.")
